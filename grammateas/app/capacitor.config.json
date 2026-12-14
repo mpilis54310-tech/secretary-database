@@ -1,0 +1,17 @@
+{
+  "appId": "gr.secretary.app",
+  "appName": "Γραμματέας",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": true
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    },
+    "LocalNotifications": {
+      "iconColor": "#1d5c4d"
+    }
+  }
+}

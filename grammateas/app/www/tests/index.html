@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secretary tests</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; background: #fff; color: #111; }
+  .pass { color: #0a7a3a; } .fail { color: #b3261e; }
+  pre { margin: 0 0 0 20px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>Logic tests</h1>
+<p id="summary">Running…</p>
+<ul id="out"></ul>
+<script type="module">
+  const out = document.getElementById('out');
+  let pass = 0, fail = 0;
+  try {
+    const { tests } = await import('./logic.test.js');
+    const { tests: voiceTests } = await import('./voice.test.js');
+    const { tests: bridgeTests } = await import('./bridge.test.js');
+    const { tests: briefingTests } = await import('./briefing.test.js');
+    for (const t of [...tests, ...voiceTests, ...bridgeTests, ...briefingTests]) {
+      const li = document.createElement('li');
+      try { await t.fn(); li.className = 'pass'; li.textContent = '✓ ' + t.name; pass++; }
+      catch (e) { li.className = 'fail'; li.innerHTML = '✗ ' + t.name + '<pre></pre>'; li.querySelector('pre').textContent = e.message; fail++; }
+      out.appendChild(li);
+    }
+  } catch (e) {
+    fail++; out.innerHTML = '<li class="fail">Could not load tests: <pre></pre></li>'; out.querySelector('pre').textContent = e.message;
+  }
+  const s = document.getElementById('summary');
+  s.textContent = `${pass} passed, ${fail} failed`;
+  s.className = fail ? 'fail' : 'pass';
+  document.title = fail ? 'FAIL' : 'PASS';
+  window.__results = { pass, fail };
+</script>
+</body>
+</html>

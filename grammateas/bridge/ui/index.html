@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Γέφυρα Γραμματέα</title>
+<style>
+  :root {
+    --bg: #f5f3ee; --surface: #fff; --surface-2: #faf9f6; --ink: #1b1f1d; --ink-2: #4a524e; --ink-3: #7b847f; --line: #e4e0d7;
+    --accent: #1d5c4d; --accent-ink: #fff; --accent-soft: #e3efe9; --in: #1e7a4a; --in-soft: #e1f2e8;
+    --out: #b3261e; --out-soft: #f9e3df; --warn: #8a5a00; --warn-soft: #fbefd5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121614; --surface: #1a1f1d; --surface-2: #202624; --ink: #eef1ef; --ink-2: #b8c1bc; --ink-3: #87918c; --line: #2b3330;
+      --accent: #5fb89d; --accent-ink: #0d1f19; --accent-soft: #1f3530; --in: #7fd1a5; --in-soft: #1b3326;
+      --out: #f2a59c; --out-soft: #3a201d; --warn: #f0c46b; --warn-soft: #3a2f17;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 64px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 22px; flex-wrap: wrap; }
+  .mark { width: 42px; height: 42px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; font-weight: 800; font-size: 20px; }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  .muted { color: var(--ink-3); }
+  .small { font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .card + .card { margin-top: 16px; }
+  .grid .card + .card { margin-top: 0; }
+  .code { font: 700 46px/1.1 ui-monospace, Consolas, monospace; letter-spacing: .1em; color: var(--accent); margin: 8px 0 4px; }
+  .url { font: 600 16px ui-monospace, Consolas, monospace; display: block; margin: 4px 0; color: var(--accent); word-break: break-all; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 600 14px system-ui, sans-serif; cursor: pointer; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.small { padding: 4px 10px; font-size: 13px; }
+  .btn.danger { color: var(--out); }
+  .badge { display: inline-block; font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+  .badge.ok { background: var(--in-soft); color: var(--in); }
+  .badge.wait { background: var(--accent-soft); color: var(--accent); }
+  .badge.bad { background: var(--out-soft); color: var(--out); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-3); font-weight: 650; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td.r, th.r { text-align: right; }
+  .err { color: var(--out); }
+  .note { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+  .row-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  ul.plain { list-style: none; margin: 0; padding: 0; }
+  ul.plain li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  ul.plain li:last-child { border-bottom: 0; }
+  #offline { display: none; }
+  #offline.show { display: block; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="mark" aria-hidden="true">Γ</div>
+    <div>
+      <h1>Γέφυρα Γραμματέα</h1>
+      <div class="muted small" id="who">Σύνδεση κινητού με το πρόγραμμα τιμολόγησης αυτού του υπολογιστή</div>
+    </div>
+  </header>
+
+  <div id="offline" class="card err" role="alert">Η γέφυρα δεν απαντά. Είναι ανοιχτό το παράθυρο της γέφυρας;</div>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="pairTitle">
+      <h2 id="pairTitle">Σύνδεση κινητού</h2>
+      <div id="pair"></div>
+    </section>
+    <section class="card" aria-labelledby="appTitle">
+      <h2 id="appTitle">Άνοιξε την εφαρμογή στο κινητό</h2>
+      <div id="urls"></div>
+    </section>
+    <section class="card" aria-labelledby="adTitle">
+      <h2 id="adTitle">Πρόγραμμα τιμολόγησης</h2>
+      <div id="adapter"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="jobsTitle">
+    <h2 id="jobsTitle">Τελευταία τιμολόγια από το κινητό</h2>
+    <div id="jobs"></div>
+  </section>
+
+  <section class="card" aria-labelledby="devTitle">
+    <h2 id="devTitle">Συνδεδεμένα κινητά</h2>
+    <div id="devices"></div>
+  </section>
+</main>
+
+<script>
+  const $ = (s) => document.querySelector(s);
+  function el(tag, attrs, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else e.setAttribute(k, v);
+    }
+    for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+    return e;
+  }
+  // replaceChildren would print "null" for missing parts; leave them out.
+  const put = (box, ...kids) => box.replaceChildren(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+  const money = (c, cur) => { try { return new Intl.NumberFormat('el-GR', { style: 'currency', currency: cur || 'EUR' }).format((c || 0) / 100); } catch { return ((c || 0) / 100).toFixed(2) + ' ' + (cur || ''); } };
+  const when = (iso) => iso ? new Date(iso).toLocaleString('el-GR', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+  const STATUS = { done: ['Εκδόθηκε', 'ok'], waiting: ['Περιμένει το πρόγραμμα', 'wait'], working: ['Σε εξέλιξη', 'wait'], received: ['Ελήφθη', 'wait'], failed: ['Δεν εκδόθηκε', 'bad'], cancelled: ['Αντικαταστάθηκε', 'warn'] };
+
+  async function api(path, body) {
+    const res = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  }
+
+  let state = null, countdown = null;
+
+  function renderPair(s) {
+    const box = $('#pair');
+    clearInterval(countdown);
+    if (s.pairing) {
+      const left = el('span');
+      let secs = s.pairing.secondsLeft;
+      const tick = () => { left.textContent = secs > 0 ? `Ισχύει για ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : 'Έληξε'; secs--; };
+      tick(); countdown = setInterval(tick, 1000);
+      box.replaceChildren(
+        el('div', { class: 'muted small' }, 'Στο κινητό: Ρυθμίσεις → Υπολογιστής & τιμολόγηση → γράψε τη διεύθυνση και τον κωδικό'),
+        el('div', { class: 'code', 'aria-label': 'Κωδικός σύνδεσης' }, s.pairing.code.slice(0, 3) + ' ' + s.pairing.code.slice(3)),
+        el('div', { class: 'muted small' }, left));
+    } else {
+      box.replaceChildren(
+        el('p', { class: 'muted small', style: 'margin-top:0' }, 'Για να συνδέσεις ένα κινητό, πάρε έναν κωδικό μιας χρήσης. Ισχύει 10 λεπτά και φαίνεται μόνο σε αυτόν τον υπολογιστή.'),
+        el('button', { class: 'btn primary', onclick: async () => { await api('/api/local/pairing', {}); refresh(); } }, 'Σύνδεση νέου κινητού'));
+    }
+  }
+
+  function renderUrls(s) {
+    const box = $('#urls');
+    if (!s.appServed) { box.replaceChildren(el('p', { class: 'muted' }, 'Η γέφυρα δεν σερβίρει την εφαρμογή (appDir κενό στο config.json).')); return; }
+    put(box,
+      el('div', { class: 'muted small' }, 'Το κινητό πρέπει να είναι στο ίδιο Wi‑Fi. Γράψε στον browser του:'),
+      ...s.urls.map(u => el('span', { class: 'url' }, u)),
+      s.loopbackOnly ? el('div', { class: 'note' }, 'Η γέφυρα ακούει μόνο σε αυτόν τον υπολογιστή (listen = 127.0.0.1). Για το κινητό βάλε "listen": "0.0.0.0" στο config.json.') : null,
+      el('div', { class: 'muted small', style: 'margin-top:8px' }, 'Για χρήση εκτός γραφείου, δες στο README την ενότητα «Από παντού (Tailscale)».'));
+  }
+
+  function renderAdapter(s) {
+    const a = s.adapter || {};
+    put($('#adapter'),
+      el('div', null, el('strong', null, a.label || a.name), ' ',
+        a.test ? el('span', { class: 'badge warn' }, 'ΔΟΚΙΜΗ') : (a.ready ? el('span', { class: 'badge ok' }, 'Έτοιμο') : el('span', { class: 'badge bad' }, 'Δεν είναι έτοιμο'))),
+      a.message ? el('p', { class: 'muted small' }, a.message) : null,
+      el('div', { class: 'muted small' }, 'Αρχεία της γέφυρας: ', s.dataDir));
+  }
+
+  async function retry(job) {
+    const warn = job.needsCheck
+      ? 'Πρώτα ελέγξτε στο πρόγραμμα τιμολόγησης ότι αυτό το τιμολόγιο ΔΕΝ εκδόθηκε. Αν εκδόθηκε, πατήστε «Εκδόθηκε» αντί για νέα προσπάθεια, αλλιώς θα βγει διπλό.\n\nΝα ξαναδοκιμάσω;'
+      : 'Να ξαναστείλω το τιμολόγιο στο πρόγραμμα;';
+    if (!confirm(warn)) return;
+    try { await api(`/api/local/jobs/${encodeURIComponent(job.id)}/retry`, {}); } catch (e) { alert('Δεν έγινε: ' + e.message); }
+    refresh();
+  }
+
+  async function resolve(job) {
+    const number = prompt('Ο αριθμός του παραστατικού όπως εκδόθηκε στο πρόγραμμα (π.χ. ΤΠΥ 152):');
+    if (number === null || !number.trim()) return;
+    const mark = prompt('ΜΑΡΚ (αν το έχετε, αλλιώς αφήστε κενό):') || '';
+    try { await api(`/api/local/jobs/${encodeURIComponent(job.id)}/resolve`, { number, mark }); } catch (e) { alert('Δεν έγινε: ' + e.message); }
+    refresh();
+  }
+
+  function renderJobs(s) {
+    const box = $('#jobs');
+    if (!s.jobs.length) { box.replaceChildren(el('p', { class: 'muted' }, 'Δεν έχει έρθει ακόμα κανένα τιμολόγιο. Πες στο κινητό «κόψε τιμολόγιο στον …».')); return; }
+    box.replaceChildren(el('table', null,
+      el('thead', null, el('tr', null, el('th', null, 'Πότε'), el('th', null, 'Πελάτης'), el('th', { class: 'r' }, 'Σύνολο'), el('th', null, 'Κατάσταση'), el('th', null, 'Αποτέλεσμα'))),
+      el('tbody', null, s.jobs.map(j => {
+        const [label, cls] = STATUS[j.status] || [j.status, 'wait'];
+        const r = j.result || {};
+        const result = j.status === 'done'
+          ? [r.number ? el('strong', null, r.number) : el('span', { class: 'muted' }, 'Παραδόθηκε στο πρόγραμμα'), r.mark ? el('div', { class: 'muted small' }, 'ΜΑΡΚ ' + r.mark) : null, r.test ? el('span', { class: 'badge warn' }, 'ΔΟΚΙΜΗ') : null, r.manual ? el('div', { class: 'muted small' }, 'σημειώθηκε χειροκίνητα') : null]
+          : [j.error ? el('div', { class: 'err small' }, j.error) : null];
+        const actions = (j.status === 'failed' || j.status === 'waiting') ? el('div', { class: 'row-actions' },
+          el('button', { class: 'btn small', onclick: () => retry(j) }, 'Νέα προσπάθεια'),
+          el('button', { class: 'btn small', onclick: () => resolve(j) }, 'Εκδόθηκε (γράψε αριθμό)')) : null;
+        return el('tr', null,
+          el('td', null, when(j.createdAt), el('div', { class: 'muted small' }, j.deviceName || '')),
+          el('td', null, j.customer || '—', j.reference ? el('div', { class: 'muted small' }, j.reference) : null),
+          el('td', { class: 'r' }, money(j.totalCents, j.currency)),
+          el('td', null, el('span', { class: 'badge ' + cls }, label), j.needsCheck ? el('div', null, el('span', { class: 'badge warn' }, 'Χρειάζεται έλεγχο')) : null),
+          el('td', null, result, actions));
+      }))));
+  }
+
+  function renderDevices(s) {
+    const box = $('#devices');
+    if (!s.devices.length) { box.replaceChildren(el('p', { class: 'muted' }, 'Κανένα κινητό ακόμα.')); return; }
+    box.replaceChildren(el('ul', { class: 'plain' }, s.devices.map(d => el('li', null,
+      el('div', null, el('strong', null, d.name), el('div', { class: 'muted small' }, 'Συνδέθηκε ' + when(d.pairedAt) + ' · τελευταία φορά ' + when(d.lastSeen))),
+      el('button', { class: 'btn small danger', onclick: async () => {
+        if (!confirm(`Να αποσυνδεθεί το «${d.name}»; Θα χρειαστεί νέο κωδικό για να ξανασυνδεθεί.`)) return;
+        await api(`/api/local/devices/${encodeURIComponent(d.id)}/revoke`, {}); refresh();
+      } }, 'Αποσύνδεση')))));
+  }
+
+  async function refresh() {
+    try {
+      state = await api('/api/local/status');
+      $('#offline').classList.remove('show');
+      $('#who').textContent = `${state.name} · έκδοση ${state.version}`;
+      renderPair(state); renderUrls(state); renderAdapter(state); renderJobs(state); renderDevices(state);
+    } catch (e) {
+      $('#offline').classList.add('show');
+    }
+  }
+  refresh();
+  setInterval(refresh, 4000);
+</script>
+</body>
+</html>

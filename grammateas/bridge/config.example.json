@@ -1,0 +1,24 @@
+{
+  "name": "",
+  "port": 8787,
+  "listen": "0.0.0.0",
+  "appDir": "../app/www",
+  "dataDir": "data",
+  "adapter": "mock",
+  "keepBackups": 30,
+  "openDashboardOnStart": true,
+
+  "mock": {
+    "series": "ΤΠΥ"
+  },
+
+  "folder": {
+    "exportDir": "C:\\SecretaryExchange\\invoices",
+    "format": "xml",
+    "encoding": "utf-8",
+    "csvSeparator": ";",
+    "csvDecimal": ",",
+    "resultDir": "",
+    "resultTimeoutMinutes": 60
+  }
+}

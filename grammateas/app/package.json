@@ -1,0 +1,27 @@
+{
+  "name": "grammateas-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ο Γραμματέας στο κινητό: η εφαρμογή του www/ μέσα σε Capacitor, με την αναγνώριση φωνής, τη φωνή και τις ειδοποιήσεις του τηλεφώνου.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "android:add": "cap add android",
+    "android:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File android-setup.ps1",
+    "android:sync": "node tools/vendor-core.mjs && cap sync android",
+    "android:open": "cap open android",
+    "android:run": "cap run android",
+    "serve": "powershell -NoProfile -ExecutionPolicy Bypass -File serve.ps1"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/local-notifications": "9.0.0",
+    "@capacitor-community/speech-recognition": "9.0.0",
+    "@capacitor-community/text-to-speech": "9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0"
+  }
+}

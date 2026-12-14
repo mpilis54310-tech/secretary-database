@@ -1,0 +1,18 @@
+{
+  "name": "Γραμματέας",
+  "short_name": "Γραμματέας",
+  "description": "Ο γραμματέας της επιχείρησής σου: επαφές, έσοδα-έξοδα, υπενθυμίσεις και τιμολόγια με τη φωνή.",
+  "lang": "el",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f3ee",
+  "theme_color": "#1d5c4d",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Πες μια εντολή", "short_name": "Εντολή", "url": "./?listen=1", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] },
+    { "name": "Ενημέρωση της ημέρας", "short_name": "Ενημέρωση", "url": "./?call=1", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+  ]
+}
