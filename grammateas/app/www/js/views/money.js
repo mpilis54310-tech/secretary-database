@@ -2,6 +2,7 @@ import * as L from '../logic.js';
 import { h, icon, emptyState, selectEl } from '../ui.js';
 import { editMoney } from '../forms.js';
 import { moneyRow } from './today.js';
+import { t } from '../i18n.js';
 
 function nextMonth(month) {
   let [y, m] = month.split('-').map(Number);
@@ -19,22 +20,22 @@ export async function render(el, ctx, route) {
   const sum = L.monthSummary(monthEntries, month);
 
   el.append(h('div', { class: 'page-head' },
-    h('div', null, h('h1', null, 'Money'), h('p', null, 'Everything that came in and went out')),
+    h('div', null, h('h1', null, t('Χρήματα', 'Money')), h('p', null, t('Ό,τι μπήκε και ό,τι βγήκε', 'Everything that came in and went out'))),
     h('div', { class: 'actions' },
-      h('button', { class: 'btn in-btn', onclick: () => editMoney(ctx, null, { type: 'in' }) }, icon('arrowIn'), 'Money in'),
-      h('button', { class: 'btn out-btn', onclick: () => editMoney(ctx, null, { type: 'out' }) }, icon('arrowOut'), 'Money out'))));
+      h('button', { class: 'btn in-btn', onclick: () => editMoney(ctx, null, { type: 'in' }) }, icon('arrowIn'), t('Έσοδο', 'Money in')),
+      h('button', { class: 'btn out-btn', onclick: () => editMoney(ctx, null, { type: 'out' }) }, icon('arrowOut'), t('Έξοδο', 'Money out')))));
 
   el.append(h('div', { class: 'actions', style: { justifyContent: 'space-between', marginBottom: '14px' } },
     h('div', { class: 'month-nav' },
-      h('a', { class: 'btn small', href: link({ month: L.prevMonth(month) }), 'aria-label': 'Previous month' }, icon('left')),
+      h('a', { class: 'btn small', href: link({ month: L.prevMonth(month) }), 'aria-label': t('Προηγούμενος μήνας', 'Previous month') }, icon('left')),
       h('strong', null, L.monthLabel(month)),
-      h('a', { class: 'btn small', href: link({ month: nextMonth(month) }), 'aria-label': 'Next month' }, icon('right')),
-      month !== ctx.today.slice(0, 7) ? h('a', { class: 'btn small ghost', href: link({ month: ctx.today.slice(0, 7) }) }, 'This month') : null)));
+      h('a', { class: 'btn small', href: link({ month: nextMonth(month) }), 'aria-label': t('Επόμενος μήνας', 'Next month') }, icon('right')),
+      month !== ctx.today.slice(0, 7) ? h('a', { class: 'btn small ghost', href: link({ month: ctx.today.slice(0, 7) }) }, t('Αυτός ο μήνας', 'This month')) : null)));
 
   el.append(h('div', { class: 'kpis three' },
-    h('div', { class: 'card kpi' }, h('div', { class: 'label' }, 'Money in'), h('div', { class: 'value in' }, ctx.fmt(sum.income))),
-    h('div', { class: 'card kpi' }, h('div', { class: 'label' }, 'Money out'), h('div', { class: 'value out' }, ctx.fmt(sum.expense))),
-    h('div', { class: 'card kpi' }, h('div', { class: 'label' }, 'Profit'), h('div', { class: 'value' + (sum.profit < 0 ? ' out' : '') }, ctx.fmt(sum.profit)))));
+    h('div', { class: 'card kpi' }, h('div', { class: 'label' }, t('Έσοδα', 'Money in')), h('div', { class: 'value in' }, ctx.fmt(sum.income))),
+    h('div', { class: 'card kpi' }, h('div', { class: 'label' }, t('Έξοδα', 'Money out')), h('div', { class: 'value out' }, ctx.fmt(sum.expense))),
+    h('div', { class: 'card kpi' }, h('div', { class: 'label' }, t('Κέρδος', 'Profit')), h('div', { class: 'value' + (sum.profit < 0 ? ' out' : '') }, ctx.fmt(sum.profit)))));
 
   // Category breakdown for the month
   const byCat = {};
@@ -46,12 +47,12 @@ export async function render(el, ctx, route) {
   const maxOut = outCats.length ? outCats[0][1] : 0;
 
   const filters = h('div', { class: 'actions', style: { margin: '20px 0 12px', justifyContent: 'space-between' } },
-    h('div', { class: 'chips' }, ...[['all', 'All'], ['in', 'Money in'], ['out', 'Money out']].map(([v, label]) =>
+    h('div', { class: 'chips' }, ...[['all', t('Όλα', 'All')], ['in', t('Έσοδα', 'Money in')], ['out', t('Έξοδα', 'Money out')]].map(([v, label]) =>
       h('a', { class: 'chip' + (type === v ? ' on' : ''), href: link({ type: v }), style: { textDecoration: 'none' } }, label))),
     (() => {
       const cats = [...new Set(monthEntries.map(m => m.category).filter(Boolean))].sort();
       if (category && !cats.includes(category)) cats.push(category);
-      const sel = selectEl([{ value: '', label: 'All categories' }, ...cats], category, { style: { maxWidth: '220px' }, 'aria-label': 'Category' });
+      const sel = selectEl([{ value: '', label: t('Όλες οι κατηγορίες', 'All categories') }, ...cats], category, { style: { maxWidth: '220px' }, 'aria-label': t('Κατηγορία', 'Category') });
       sel.addEventListener('change', () => {
         const p = new URLSearchParams({ month, type });
         if (sel.value) p.set('category', sel.value);
@@ -68,9 +69,9 @@ export async function render(el, ctx, route) {
 
   const listCard = h('section', { class: 'card' });
   if (!list.length) {
-    listCard.append(emptyState('💸', monthEntries.length ? 'Nothing matches' : 'Nothing recorded this month',
-      monthEntries.length ? 'Try another filter.' : 'Add your income and expenses to see where your money goes.',
-      monthEntries.length ? null : h('button', { class: 'btn primary', onclick: () => editMoney(ctx, null, { type: 'in' }) }, icon('plus'), 'Add money in')));
+    listCard.append(emptyState('💸', monthEntries.length ? t('Δεν βρέθηκε τίποτα', 'Nothing matches') : t('Τίποτα αυτόν τον μήνα', 'Nothing recorded this month'),
+      monthEntries.length ? t('Δοκίμασε άλλο φίλτρο.', 'Try another filter.') : t('Πέρασε έσοδα και έξοδα για να βλέπεις πού πάνε τα χρήματά σου.', 'Add your income and expenses to see where your money goes.'),
+      monthEntries.length ? null : h('button', { class: 'btn primary', onclick: () => editMoney(ctx, null, { type: 'in' }) }, icon('plus'), t('Νέο έσοδο', 'Add money in'))));
   } else {
     let lastDate = '';
     const ul = h('ul', { class: 'list' });
@@ -81,8 +82,8 @@ export async function render(el, ctx, route) {
     listCard.append(ul);
   }
 
-  const side = h('section', { class: 'card card-pad' }, h('h2', { style: { marginBottom: '12px' } }, 'Where the money went'));
-  if (!outCats.length) side.append(h('p', { class: 'muted', style: { margin: 0 } }, 'No expenses this month.'));
+  const side = h('section', { class: 'card card-pad' }, h('h2', { style: { marginBottom: '12px' } }, t('Πού πήγαν τα χρήματα', 'Where the money went')));
+  if (!outCats.length) side.append(h('p', { class: 'muted', style: { margin: 0 } }, t('Κανένα έξοδο αυτόν τον μήνα.', 'No expenses this month.')));
   for (const [k, v] of outCats) {
     const name = k.slice(4);
     side.append(h('a', { href: link({ type: 'out', category: name }), style: { display: 'block', marginBottom: '12px', color: 'inherit', textDecoration: 'none' } },

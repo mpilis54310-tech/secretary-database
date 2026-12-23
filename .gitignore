@@ -1,0 +1,11 @@
+node_modules/
+android/
+*.zip
+.claude/
+grammateas/bridge/data/
+grammateas/bridge/data-dev/
+grammateas/bridge/config.json
+*.log
+.env
+.DS_Store
+Thumbs.db

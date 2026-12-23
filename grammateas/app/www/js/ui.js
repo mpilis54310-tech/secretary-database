@@ -1,4 +1,5 @@
 // Small DOM helpers. User text always goes in as text nodes, never as HTML.
+import { t } from './i18n.js';
 
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
@@ -34,11 +35,15 @@ const ICONS = {
   invoices: '<path d="M6 2.5h9l4 4V21.5l-2.5-1.5-2.5 1.5-2.5-1.5-2.5 1.5-2.5-1.5L5 21.5V3.5a1 1 0 0 1 1-1z"/><path d="M9 9h6M9 13h6M9 17h3"/>',
   reminders: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a2 2 0 0 0 3.4 0"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  design: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.8" r="1.2"/>',
+  sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   arrowIn: '<path d="M12 4v16M5 13l7 7 7-7"/>',
   arrowOut: '<path d="M12 20V4M5 11l7-7 7 7"/>',
   check: '<path d="M5 12.5 10 17 19 7"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  play: '<path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
   right: '<path d="M9 5l7 7-7 7"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
@@ -78,7 +83,7 @@ export function openModal({ title, body, actions = [], wide = false, onClose }) 
   }
   const form = h('form', { method: 'dialog', novalidate: true },
     h('div', { class: 'modal-head' }, h('h2', null, title),
-      h('button', { class: 'btn ghost small', type: 'button', 'aria-label': 'Close', onclick: close }, icon('x'))),
+      h('button', { class: 'btn ghost small', type: 'button', 'aria-label': t('Κλείσιμο', 'Close'), onclick: close }, icon('x'))),
     h('div', { class: 'modal-body' }, body),
     foot);
   // Enter key submits via the primary action.
@@ -95,7 +100,7 @@ export function openModal({ title, body, actions = [], wide = false, onClose }) 
   return close;
 }
 
-export function confirmDialog(message, { title = 'Are you sure?', okLabel = 'Yes', cancelLabel = 'Cancel', danger = false } = {}) {
+export function confirmDialog(message, { title = t('Είσαι σίγουρος;', 'Are you sure?'), okLabel = t('Ναι', 'Yes'), cancelLabel = t('Άκυρο', 'Cancel'), danger = false } = {}) {
   return new Promise(resolve => {
     let answered = false;
     openModal({
@@ -110,10 +115,10 @@ export function confirmDialog(message, { title = 'Are you sure?', okLabel = 'Yes
   });
 }
 
-export function toast(msg) {
+export function toast(msg, { duration = 2800 } = {}) {
   const t = h('div', { class: 'toast' }, msg);
   document.getElementById('toasts').appendChild(t);
-  setTimeout(() => t.remove(), 2800);
+  setTimeout(() => t.remove(), duration);
 }
 
 // ---------- Form fields ----------
@@ -155,7 +160,7 @@ export function emptyState(emoji, title, text, action) {
 }
 
 export function statusBadge(status) {
-  const labels = { draft: 'Draft', sent: 'Unpaid', overdue: 'Overdue', paid: 'Paid' };
+  const labels = { draft: t('Πρόχειρο', 'Draft'), sent: t('Απλήρωτο', 'Unpaid'), overdue: t('Ληξιπρόθεσμο', 'Overdue'), paid: t('Πληρωμένο', 'Paid') };
   return h('span', { class: 'badge ' + status }, labels[status] || status);
 }
 

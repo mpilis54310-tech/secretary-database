@@ -1,6 +1,6 @@
 // VAT, the invoice sent to the computer, and what the phone does with the computer's answers.
 import * as L from '../js/logic.js';
-import { buildInvoicePayload, applyJob, normalizeUrl, mergeCustomers, isIssueLocked, canRequestIssue, issueProblems } from '../js/invoicing.js';
+import { buildInvoicePayload, applyJob, normalizeUrl, mergeCustomers, isIssueLocked, canDeleteInvoice, canRequestIssue, issueProblems } from '../js/invoicing.js';
 
 export const tests = [];
 const test = (name, fn) => tests.push({ name: 'invoicing: ' + name, fn });
@@ -86,6 +86,18 @@ test('answer waiting / failed / unknown', () => {
   const u = applyJob({ ...INV, issue: { status: 'waiting' } }, { status: 'failed', error: '?', needsCheck: true });
   eq([u.issue.needsCheck, canRequestIssue(u)], [true, false], 'unknown state: never send again from the phone');
   eq(applyJob({ ...INV, issue: { status: 'pending' } }, { status: 'cancelled', needsCheck: true }).issue.needsCheck, false);
+});
+
+test('an invoice that is or may be official cannot be deleted', () => {
+  const withIssue = (issue) => canDeleteInvoice({ ...INV, issue });
+  eq(canDeleteInvoice(INV), true, 'draft');
+  eq(withIssue({ status: 'pending' }), false, 'pending');
+  eq(withIssue({ status: 'waiting' }), false, 'waiting');
+  eq(withIssue({ status: 'done', result: { number: 'ΤΠΥ 15', mark: '4000' } }), false, 'issued');
+  eq(withIssue({ status: 'done' }), false, 'issued, no details');
+  eq(withIssue({ status: 'done', result: { number: 'ΤΠΥ 1', test: true } }), true, 'test mode');
+  eq(withIssue({ status: 'failed', needsCheck: true }), false, 'may have been issued');
+  eq(withIssue({ status: 'failed', needsCheck: false }), true, 'refused');
 });
 
 test('bridge address as people type it', () => {

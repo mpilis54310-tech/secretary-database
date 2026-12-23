@@ -4,16 +4,17 @@ import * as db from './db.js';
 import * as L from './logic.js';
 import { parseCommand, detectWake, parseYesNo, amountIn, matchContact, fold } from './voice-parse.js';
 import { h, icon, confirmDialog, openModal, toast } from './ui.js';
-import { editContact, editMoney, editReminder, editInvoice, setInvoiceStatus, toggleReminder, blankInvoice, lockedInvoiceText } from './forms.js';
+import { editContact, editMoney, editReminder, editInvoice, setInvoiceStatus, toggleReminder, blankInvoice, lockedInvoiceText, mayDeleteInvoice } from './forms.js';
 import { backupNow } from './views/settings.js';
 import { applyTheme } from './app.js';
 import { voiceLang, uiLang } from './i18n.js';
 import { isIssueLocked, canRequestIssue, issueProblems } from './invoicing.js';
 import { isConnected, onAnnounce } from './bridge.js';
 import { confirmIssueText, issueNow } from './views/issue.js';
-import { buildBriefing, spokenMoney, speakable } from './briefing.js';
+import { buildBriefing, spokenMoney, speakable, speechText, urgentItems, urgentText } from './briefing.js';
 import { ring, rescheduleCalls } from './call.js';
 import * as speech from './speech.js';
+import { isLocked } from './lock.js';
 
 export { voiceLang };
 export const voiceSupported = () => speech.canListen();
@@ -263,10 +264,44 @@ function closePanel() {
   hidePanel();
 }
 
+// The voice reads in the language the words are written in (the app's language), not the one you
+// speak to it in — an English text read by a Greek voice is as hard to follow as the other way round.
+export function speakLang(s) {
+  const lang = uiLang(s), v = voiceLang(s);
+  return v.slice(0, 2).toLowerCase() === lang ? v : (lang === 'el' ? 'el-GR' : 'en-US');
+}
+
+// Settings → the speaking engine: Azure Neural when chosen and a key is set, else the device's voice.
+export function applyVoiceSettings(s) {
+  speech.setVoiceOptions({ voiceName: s.voiceName, rate: s.voiceRate });
+  speech.setAzure(s.voiceEngine === 'azure' && s.azureKey && s.azureRegion
+    ? { key: s.azureKey, region: s.azureRegion, voices: { el: s.azureVoiceEl, en: s.azureVoiceEn } } : null);
+}
+
+let warnedNoVoice = false, warnedAzure = false;
 async function say(text) {
   if (!text || !ctxRef.settings.voiceSpeak) return;
   const s = ctxRef.settings;
-  await speech.speakText(speakable(text, s.currency || 'EUR', uiLang(s)), voiceLang(s));
+  const lang = speakLang(s);
+  applyVoiceSettings(s);
+  if (speech.azureOn()) {
+    await speech.speakText(speechText(text, s.currency || 'EUR', uiLang(s)), lang);
+    const err = speech.azureProblem();
+    if (err && !warnedAzure) { warnedAzure = true; toast(speech.azureErrorText(err, uiLang(s) === 'el') + (uiLang(s) === 'el' ? ' Μίλησε η φωνή του browser.' : ' The browser voice spoke instead.'), { duration: 8000 }); }
+    if (!err) warnedAzure = false;
+    return;
+  }
+  if (await speech.noVoiceFor(lang)) {
+    if (!warnedNoVoice) { warnedNoVoice = true; toast(noVoiceHelp(lang), { duration: 12000 }); }
+    return;
+  }
+  await speech.speakText(speechText(text, s.currency || 'EUR', uiLang(s)), lang);
+}
+
+export function noVoiceHelp(lang) {
+  return lang.startsWith('el')
+    ? 'Αυτός ο υπολογιστής δεν έχει ελληνική φωνή, γι’ αυτό ο Γραμματέας δεν μιλάει. Στα Windows: Ρυθμίσεις → Ώρα και γλώσσα → Ομιλία → Προσθήκη φωνών → Ελληνικά. Ή άνοιξε την εφαρμογή στον Edge, που έχει έτοιμες ελληνικές φωνές.'
+    : 'This computer has no English voice, so Secretary can’t speak. On Windows: Settings → Time & language → Speech → Add voices.';
 }
 
 // ---------- Listening ----------
@@ -287,6 +322,7 @@ function openTyping(note) {
 
 // keep: leave the question on the screen while listening for its answer
 export async function listen({ keep = false } = {}) {
+  if (isLocked()) return; // anti-hack: no voice commands behind the lock screen
   const ctx = ctxRef, m = M();
   if (!speech.canListen()) { openTyping(m.noVoice); return; }
   if (!await ensureConsent()) return;
@@ -358,6 +394,7 @@ async function understand(alternatives) {
 }
 
 export async function handle(alternatives) {
+  if (isLocked()) return null;
   if (pending) return answer(alternatives);
   const { heard, cmd, out } = await understand(alternatives);
   await present(heard, out);
@@ -404,7 +441,7 @@ async function present(heard, out) {
       { label: out.ask.noLabel || m.no, run: () => answer([], 'no') });
     else actions.push({ label: m.cancel, run: () => answer([], 'no') });
   } else {
-    if (out.undo) actions.push({ label: m.undo, run: async () => { await out.undo(); showPanel({ heard, text: m.undone, autoHide: 3000 }); say(m.undone); } });
+    if (out.undo) actions.push({ label: m.undo, run: async () => { if (await out.undo() === false) { hidePanel(); return; } showPanel({ heard, text: m.undone, autoHide: 3000 }); say(m.undone); } });
     if (out.edit) actions.push({ label: m.edit, run: () => { hidePanel(); out.edit(); } });
     if (out.help) actions.push({ label: m.help, run: () => { hidePanel(); showVoiceHelp(ctx); } });
   }
@@ -514,7 +551,7 @@ async function run(cmd, ctx) {
       await db.put('invoices', inv);
       await ctx.refresh();
       ctx.go('#/invoices/' + inv.id);
-      const undo = async () => { await db.remove('invoices', inv.id); await ctx.refresh(); ctx.go('#/invoices'); };
+      const undo = async () => { if (!await mayDeleteInvoice(ctx, inv.id)) return false; await db.remove('invoices', inv.id); await ctx.refresh(); ctx.go('#/invoices'); };
       const edit = () => editInvoice(ctx, ctx.data.invoices.find(x => x.id === inv.id) || inv);
       const text = m.invoiceCreated(inv.number, name(inv.contactId), ctx.fmt(L.invoiceTotal(inv)));
       if (!cmd.issue) return { text, undo, edit };
@@ -680,7 +717,7 @@ async function runUpdate(cmd, ctx, m) {
 // ---------- A call: the day's briefing, or one reminder ----------
 export async function converse(info = {}) {
   const ctx = ctxRef;
-  if (!ctx) return;
+  if (!ctx || isLocked()) return;
   const m = M();
   const lang = uiLang(ctx.settings);
   conversation = true;
@@ -699,6 +736,23 @@ export async function converse(info = {}) {
       say(m.snoozed(t.time));
     } });
     await present(null, { text: m.reminderCall(r.title), actions, stay: true });
+    return;
+  }
+  if (info.kind === 'urgent') {
+    const items = urgentItems(ctx.data, ctx.today, lang);
+    const el = lang === 'el';
+    const actions = [];
+    const first = items[0];
+    if (first && first.kind === 'invoice') {
+      actions.push({ label: el ? `Άνοιγμα ${first.title.split(' · ')[0]}` : `Open ${first.title.split(' · ')[0]}`, kind: 'primary', run: () => { closePanel(); ctx.go('#/invoices/' + first.id); } });
+    } else if (first) {
+      const r = ctx.data.reminders.find(x => x.id === first.id);
+      const c = r && r.contactId ? ctx.data.contacts.find(x => x.id === r.contactId) : null;
+      if (c && c.phone) actions.push({ label: m.callWho(c.name), kind: 'primary', run: () => { closePanel(); location.href = 'tel:' + c.phone.replace(/[^\d+]/g, ''); } });
+      actions.push({ label: m.doneBtn, run: async () => { closePanel(); const cur = ctx.data.reminders.find(x => x.id === first.id); if (cur && !cur.done) await toggleReminder(ctx, cur); } });
+    }
+    if (items.length > 1) actions.push({ label: el ? 'Δες τα όλα' : 'See them all', run: () => { closePanel(); ctx.go('#/today'); } });
+    await present(null, { text: urgentText(items, lang), actions, stay: true });
     return;
   }
   const b = buildBriefing({ data: ctx.data, settings: ctx.settings, today: ctx.today, nowTime: nowHM(), lang,

@@ -3,19 +3,41 @@
 
 export const STORES = ['contacts', 'money', 'invoices', 'reminders', 'settings'];
 
+// Greek and English ways of writing money both work: "12,50" = "12.50", "1.250,50" = "1,250.50",
+// "1,250" and "1.250.000" are thousands. (Before, every comma was dropped, so "12,50" became 1250.)
 export function parseAmount(str) {
   if (str === null || str === undefined) return null;
-  const cleaned = String(str).replace(/[\s,]/g, '').replace(/^[^\d.\-]+/, '');
-  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(cleaned)) return null;
-  const n = Number(cleaned);
+  let s = String(str).replace(/\s/g, '').replace(/^[^\d.,\-]+/, '').replace(/[^\d.,]+$/, '');
+  const neg = s.startsWith('-');
+  if (neg) s = s.slice(1);
+  const lastDot = s.lastIndexOf('.'), lastComma = s.lastIndexOf(',');
+  if (lastDot >= 0 && lastComma >= 0) {
+    // Both: the last one is the decimal point.
+    const dec = lastDot > lastComma ? '.' : ',';
+    s = s.split(dec === '.' ? ',' : '.').join('').replace(dec, '.');
+  } else if (lastComma >= 0) {
+    const parts = s.split(',');
+    if (parts.length === 2 && /^\d{1,2}$/.test(parts[1])) s = parts.join('.');
+    else if (parts.slice(1).every(p => /^\d{3}$/.test(p))) s = parts.join('');
+    else return null;
+  } else if (s.split('.').length > 2) {
+    const parts = s.split('.');
+    if (parts.slice(1).every(p => /^\d{3}$/.test(p))) s = parts.join(''); else return null;
+  }
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s) * (neg ? -1 : 1);
   if (!Number.isFinite(n)) return null;
   return Math.round(n * 100 + (n >= 0 ? 1e-7 : -1e-7));
 }
 
+// Locale for dates and money; set from the app language (js/i18n.js). undefined = the browser's.
+let LOCALE;
+export function setLocale(l) { LOCALE = l || undefined; }
+
 export function formatMoney(cents, currency = 'USD') {
   const value = (cents || 0) / 100;
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+    return new Intl.NumberFormat(LOCALE, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
   } catch {
     return `${currency} ${value.toFixed(2)}`;
   }
@@ -133,12 +155,12 @@ export function addDays(dateStr, days) {
 export function formatDate(dateStr) {
   if (!dateStr) return '';
   const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(y, m - 1, d).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 export function monthLabel(month) {
   const [y, m] = month.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return new Date(y, m - 1, 1).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' });
 }
 
 export function contactName(contacts, id) {
@@ -184,6 +206,68 @@ export function validateBackup(obj) {
     }
   }
   return { ok: true };
+}
+
+// ---------- Anti-hack: what a backup file is allowed to bring in ----------
+// A backup is a file from outside; someone could hand you a doctored one. Before it touches your
+// data: only plain values, no "__proto__"-style keys, sane sizes and types, only embedded images
+// (no links to outside servers), and none of this device's private settings.
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_ROWS = 100000, MAX_STRING = 20000, MAX_IMAGE = 2 * 1024 * 1024;
+
+// Only an image embedded in the app itself; never a link that would tell another server when you look.
+export function safeImage(url) {
+  return typeof url === 'string' && url.length <= MAX_IMAGE && /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=\s]+$/.test(url) ? url : '';
+}
+
+function cleanValue(v, depth = 0) {
+  if (depth > 6) return undefined;
+  if (v === null || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v === 'string') return v.length > MAX_STRING ? v.slice(0, MAX_STRING) : v;
+  if (Array.isArray(v)) return v.slice(0, 1000).map(x => cleanValue(x, depth + 1)).filter(x => x !== undefined);
+  if (typeof v === 'object') {
+    const out = {};
+    for (const k of Object.keys(v)) {
+      if (BAD_KEYS.has(k) || k.length > 100) continue;
+      const c = cleanValue(v[k], depth + 1);
+      if (c !== undefined) out[k] = c;
+    }
+    return out;
+  }
+  return undefined;
+}
+
+const intOr0 = (n) => (Number.isFinite(Number(n)) ? Math.round(Number(n)) : 0);
+const str = (s) => (typeof s === 'string' ? s : s === null || s === undefined ? '' : String(s));
+
+export function sanitizeBackup(obj, localOnly = []) {
+  const data = {};
+  for (const s of STORES) {
+    const rows = Array.isArray(obj.data[s]) ? obj.data[s].slice(0, MAX_ROWS) : [];
+    data[s] = [];
+    for (const raw of rows) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+      if (s === 'settings' && raw.id === 'logo') { data[s].push({ id: 'logo', value: safeImage(raw.value) }); continue; }
+      const r = cleanValue(raw);
+      if (typeof r.id !== 'string' && typeof r.id !== 'number') continue;
+      if (String(r.id).length > 200) continue;
+      if (s === 'settings') {
+        if (localOnly.includes(r.id)) continue;
+        if (r.id === 'azureRegion' && !/^[a-z0-9]{3,30}$/.test(str(r.value))) continue;
+      }
+      if (s === 'money') { r.amountCents = intOr0(r.amountCents); r.type = r.type === 'in' ? 'in' : 'out'; r.date = str(r.date); }
+      if (s === 'invoices') {
+        r.items = (Array.isArray(r.items) ? r.items : []).filter(it => it && typeof it === 'object')
+          .map(it => ({ ...it, desc: str(it.desc), qty: Number.isFinite(Number(it.qty)) ? Number(it.qty) : 1, priceCents: intOr0(it.priceCents) }));
+        r.number = str(r.number); r.date = str(r.date); r.due = str(r.due); r.status = str(r.status) || 'draft';
+      }
+      if (s === 'reminders') { r.title = str(r.title); r.due = str(r.due); r.done = !!r.done; }
+      if (s === 'contacts') { r.name = str(r.name); }
+      data[s].push(r);
+    }
+  }
+  return { app: 'secretary', version: obj.version, data };
 }
 
 export function searchAll(data, query) {
