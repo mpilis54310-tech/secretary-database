@@ -2,6 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!-- Anti-hack: only this app's own scripts may run (no injected or remote code); nothing can be
+     embedded; forms can't be sent elsewhere. connect-src stays open to http/https because the office
+     computer (bridge) is on your own network at an address you choose, and the Azure voice is https. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; worker-src 'self'; manifest-src 'self'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Secretary: a private, free organizer for your business contacts, money, invoices and reminders. Your data never leaves your computer.">
 <meta name="theme-color" content="#1d5c4d">
@@ -9,12 +14,10 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="css/styles.css">
-<script>
-  // Apply saved theme before paint to avoid a flash.
-  try { const t = localStorage.getItem('secretary-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch {}
-</script>
+<script src="js/boot.js"></script>
 </head>
 <body>
+<div class="ambient" aria-hidden="true"><span></span><span></span><span></span></div>
 <div class="app" id="app">
   <aside class="sidebar" aria-label="Main navigation">
     <a class="brand" href="#/today">
@@ -34,13 +37,27 @@
       <button class="icon-btn voice-btn" id="voiceBtn" type="button" aria-label="Voice command (V)" title="Voice command (V)" aria-pressed="false" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       </button>
+      <span class="topbar-spacer"></span>
+      <button class="icon-btn lock-btn" id="lockBtn" type="button" aria-label="Lock now" title="Lock now" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      </button>
+      <button class="lang-btn" id="langBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+        <span class="lang-code">EN</span>
+      </button>
+      <div class="live-clock" id="liveClock" title="Live" aria-hidden="true">
+        <span class="live-dot"></span><span class="clock-date"></span><span class="clock-time"></span>
+      </div>
       <div class="new-menu">
         <button class="btn primary" id="newBtn" aria-haspopup="true" aria-expanded="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New</span>
         </button>
         <div class="menu" id="newMenu" hidden></div>
       </div>
-      <a class="icon-btn mobile-only" href="#/settings" aria-label="Settings">
+      <a class="icon-btn mobile-only" id="designLink" href="#/design" aria-label="Design" title="Design">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.8" r="1.2"/></svg>
+      </a>
+      <a class="icon-btn mobile-only" id="settingsLink" href="#/settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </a>
     </header>

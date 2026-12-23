@@ -33,6 +33,84 @@ export function speakable(text, currency = 'EUR', lang = 'el') {
       (all, neg, int, dec) => words(neg, int.replace(/\./g, ''), dec));
 }
 
+// Everything the voice reads goes through here: amounts (speakable), then the things that a
+// text-to-speech voice says badly or not at all — symbols, invoice numbers, short month names,
+// phone numbers read as one huge number, e-mail addresses, «π.χ.», ΦΠΑ, emoji.
+const MONTHS = {
+  el: ['Ιανουαρίου', 'Φεβρουαρίου', 'Μαρτίου', 'Απριλίου', 'Μαΐου', 'Ιουνίου', 'Ιουλίου', 'Αυγούστου', 'Σεπτεμβρίου', 'Οκτωβρίου', 'Νοεμβρίου', 'Δεκεμβρίου'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+const SHORT_EL = ['ιαν', 'φεβ', 'μαρ', 'απρ', 'μαι', 'ιουν', 'ιουλ', 'αυγ', 'σεπ', 'οκτ', 'νοε', 'δεκ'];
+const SHORT_EN = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const plainGreek = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+export function speechText(text, currency = 'EUR', lang = 'el') {
+  if (!text) return '';
+  const el = lang === 'el';
+  let s = speakable(String(text), currency, lang);
+
+  // Cents said as cents: "12,50 ευρώ" → "12 ευρώ και 50 λεπτά", "12.50 dollars" → "12 dollars and 50 cents".
+  if (el) s = s.replace(/(\d[\d.]*),(\d{2}) (ευρώ|δολάρια|λίρες)/g, (a, w, c, cur) => `${w} ${cur} και ${Number(c)} ${cur === 'λίρες' ? 'πένες' : 'λεπτά'}`);
+  else s = s.replace(/(\d[\d,]*)\.(\d{2}) (euros|dollars|pounds)/g, (a, w, c, cur) => `${w} ${cur} and ${Number(c)} ${cur === 'pounds' ? 'pence' : 'cents'}`);
+
+  // ISO dates and short month names → "20 Δεκεμβρίου 2026" / "20 December 2026".
+  s = s.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (a, y, m, d) => (MONTHS[lang] || MONTHS.en)[Number(m) - 1] ? `${Number(d)} ${(MONTHS[lang] || MONTHS.en)[Number(m) - 1]} ${y}` : a);
+  s = s.replace(/(\d{1,2})\s([A-Za-zΑ-Ωα-ωάέήίόύώϊΐ]{3,4})\.?(?=[\s,.;:!?)]|$)/g, (a, d, w) => {
+    const k = plainGreek(w);
+    let i = SHORT_EL.indexOf(k.slice(0, k.startsWith('ιου') ? 4 : 3));
+    if (i >= 0 && k.length <= 4) return `${d} ${MONTHS.el[i]}`;
+    i = SHORT_EN.indexOf(k.slice(0, 3));
+    if (i >= 0 && k.length <= 4 && /^[a-z]+$/.test(k) && (k.length === 3 || k === 'sept')) return `${d} ${MONTHS.en[i]}`;
+    return a;
+  });
+
+  // Invoice numbers: "INV-2026-0006" → "τιμολόγιο 6" (not "I N V μείον δύο χιλιάδες…").
+  s = s.replace(/(?:(?<!\p{L})(τιμολόγιο|τιμολογίου|invoice)\s+)?(?<![\p{L}\d-])\p{L}{1,6}-\d{4}-(\d+)(?!\d)/giu,
+    (a, word, n) => `${word || (el ? 'τιμολόγιο' : 'invoice')} ${Number(n)}`);
+
+  // E-mail addresses.
+  s = s.replace(/([\w.+-]+)@([\w-]+(?:\.[\w-]+)+)/g, (a, user, dom) =>
+    `${user.replace(/\./g, el ? ' τελεία ' : ' dot ')} ${el ? 'παπάκι' : 'at'} ${dom.replace(/\./g, el ? ' τελεία ' : ' dot ')}`);
+
+  // Phone numbers: digit by digit, in small groups with a pause between them.
+  s = s.replace(/(\+?\d[\d\s-]{7,}\d)/g, (a) => {
+    const digits = a.replace(/\D/g, '');
+    if (digits.length < 10) return a;
+    // Spaced-out numbers are a phone only if they start like one (+30…, 69…, 210…, 0…).
+    if (/[\s-]/.test(a.trim()) && !/^\s*(\+|0|2|6|7)/.test(a)) return a;
+    const groups = [];
+    let rest = digits;
+    while (rest.length > 4) { groups.push(rest.slice(0, 3)); rest = rest.slice(3); }
+    groups.push(rest);
+    return (a.trim().startsWith('+') ? (el ? 'συν ' : 'plus ') : '') + groups.map(g => g.split('').join(' ')).join(', ');
+  });
+
+  // Clock times in Greek: "στις 10:00" → "στις 10", "10:30" → "10 και 30".
+  if (el) s = s.replace(/\b(\d{1,2}):(\d{2})\b/g, (a, h, m) => (Number(m) ? `${Number(h)} και ${Number(m)}` : `${Number(h)}`));
+
+  // Abbreviations a voice stumbles on.
+  const abbr = el
+    ? [[/π\.χ\./gi, 'για παράδειγμα'], [/κ\.λπ\.?|(?<!\p{L})κλπ\.?/giu, 'και λοιπά'], [/(?<!\p{L})ΦΠΑ(?!\p{L})/gu, 'φι πι α'], [/(?<!\p{L})ΑΦΜ(?!\p{L})/gu, 'α φι μι'], [/\bmyDATA\b/gi, 'μάι ντάτα'], [/(\d)\s?%/g, '$1 τοις εκατό']]
+    : [[/\be\.g\./gi, 'for example'], [/\bi\.e\./gi, 'that is'], [/\betc\./gi, 'and so on'], [/\bVAT\b/g, 'V A T'], [/(\d)\s?%/g, '$1 percent']];
+  for (const [re, to] of abbr) s = s.replace(re, to);
+
+  // Symbols and decorations: pauses instead of noise.
+  s = s
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '')
+    .replace(/[✓✔✗✕☐☑]/g, '')
+    .replace(/\s*[·•|→←⇒]\s*/g, ', ')
+    .replace(/\s+[—–-]\s+|\s*[—–]\s*/g, ', ')
+    .replace(/[«»“”„"]/g, '')
+    .replace(/…|\.{3}/g, '.')
+    .replace(/\s&\s/g, el ? ' και ' : ' and ')
+    .replace(/(^|\s)\+(?=\s)/g, '$1')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/([,;:])(?:\s*[,;:])+/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return s;
+}
+
 function joinList(items, lang) {
   if (items.length <= 1) return items.join('');
   return items.slice(0, -1).join(', ') + (lang === 'el' ? ' και ' : ' and ') + items[items.length - 1];
@@ -122,6 +200,52 @@ export function dueCalls(reminders, today, nowTime, already = new Set()) {
     const at = rh * 60 + rm;
     return at <= now && now - at <= 60 && !already.has(`${r.id}@${r.due}T${r.time}`);
   });
+}
+
+// What is urgent enough to call about, most pressing first:
+// reminders marked urgent (due today or earlier), overdue reminders, overdue invoices,
+// and invoices the office computer may have issued without us knowing for sure.
+export function urgentItems(data, today, lang = 'el') {
+  const el = lang === 'el';
+  const contacts = data.contacts || [];
+  const who = (id) => (id && contacts.find(c => c.id === id) || {}).name || '';
+  const out = [];
+  for (const r of data.reminders || []) {
+    if (r.done || !r.due || r.due > today) continue;
+    if (!r.urgent && r.due === today) continue;
+    out.push({ key: 'r:' + r.id, kind: 'reminder', id: r.id, rank: r.urgent ? 0 : 1, sort: r.due,
+      title: r.title, why: r.due < today ? (el ? 'έχει μείνει πίσω' : 'overdue') : (el ? 'επείγον για σήμερα' : 'urgent today') });
+  }
+  for (const i of data.invoices || []) {
+    const st = L.invoiceStatus(i, today);
+    if (st === 'overdue') {
+      const name = who(i.contactId);
+      out.push({ key: 'i:' + i.id + '@' + i.due, kind: 'invoice', id: i.id, rank: 2, sort: i.due || '',
+        title: `${i.number}${name ? ' · ' + name : ''}`, why: el ? 'έληξε απλήρωτο' : 'past due, unpaid' });
+    }
+    if (i.issue && i.issue.status === 'failed' && i.issue.needsCheck) {
+      out.push({ key: 'x:' + i.id, kind: 'invoice', id: i.id, rank: 0, sort: '',
+        title: i.number, why: el ? 'θέλει έλεγχο στον υπολογιστή' : 'needs a check on the computer' });
+    }
+  }
+  return out.sort((a, b) => a.rank - b.rank || String(a.sort).localeCompare(String(b.sort)));
+}
+
+// The words of an urgent call.
+export function urgentText(items, lang = 'el') {
+  const el = lang === 'el';
+  if (!items.length) return el ? 'Δεν υπάρχει κάτι επείγον.' : 'Nothing urgent.';
+  const lines = items.map(x => `${x.title} — ${x.why}`);
+  return el
+    ? `Σε παίρνω για ${items.length === 1 ? 'κάτι επείγον' : items.length + ' επείγοντα'}: ${listSome(lines, 'el')}.`
+    : `I’m calling about ${items.length === 1 ? 'something urgent' : items.length + ' urgent things'}: ${listSome(lines, 'en')}.`;
+}
+
+// May an urgent call ring now? Only inside the hours the person chose (default 09:00–21:00).
+export function inCallHours(nowTime, from = '09:00', to = '21:00') {
+  const toMin = (s) => { const [h, m] = String(s || '').split(':').map(Number); return h * 60 + (m || 0); };
+  const n = toMin(nowTime), a = toMin(from), b = toMin(to);
+  return a <= b ? n >= a && n <= b : n >= a || n <= b;
 }
 
 // Should the daily call ring now? Within three hours after its time, once a day.

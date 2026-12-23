@@ -12,7 +12,15 @@ import { fold } from './voice-parse.js';
 
 // Once sent to the computer, the phone must not change the invoice: what was confirmed is what gets issued.
 export const isIssueLocked = (inv) => !!(inv && inv.issue && ['pending', 'waiting', 'done'].includes(inv.issue.status));
-export const isIssued = (inv) => !!(inv && inv.issue && inv.issue.status === 'done');
+// An invoice that is (or may be) official stays on the phone, with its number and ΜΑΡΚ. Only drafts,
+// refused invoices and ones issued in test mode can be deleted.
+export const canDeleteInvoice = (inv) => {
+  const is = inv && inv.issue;
+  if (!is) return true;
+  if (is.status === 'done') return !!(is.result && is.result.test);
+  return is.status === 'failed' && !is.needsCheck;
+};
+export const isIssued =(inv) => !!(inv && inv.issue && inv.issue.status === 'done');
 export const canRequestIssue = (inv) => !!inv && (!inv.issue || (inv.issue.status === 'failed' && !inv.issue.needsCheck));
 
 export function buildInvoicePayload(inv, contact, settings = {}) {

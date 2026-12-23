@@ -1,4 +1,6 @@
 import * as L from '../js/logic.js';
+import { findNumbers, normalizeDesign } from '../js/design.js';
+import { sha256Hex, hashPin, lockoutMs, validPin } from '../js/lock.js';
 
 export const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
@@ -6,6 +8,26 @@ const eq = (a, b, msg = '') => {
   const A = JSON.stringify(a), B = JSON.stringify(b);
   if (A !== B) throw new Error(`${msg} expected ${B}, got ${A}`);
 };
+
+// Counting numbers (Design)
+test('counting numbers: money, percentages and counts, never dates, phones or invoice numbers', () => {
+  const el = (c) => new Intl.NumberFormat('el-GR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(c / 100);
+  const en = (c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 }).format(c / 100);
+  const nums = (text, fmt, o) => findNumbers(text, fmt, o).map(n => n.value);
+  eq(nums('▲ ' + el(120000) + ' από τον προηγούμενο μήνα', el), [120000]);
+  eq(nums('+' + en(1234567), en), [1234567]);
+  eq(nums('−' + el(8900), el), [8900]);
+  eq(nums('2 ληξιπρόθεσμα · ' + el(250000), el, { counts: true }), [2, 250000]);
+  eq(nums('ΦΠΑ 24% ' + el(12000), el), [24, 12000]);
+  eq(nums('Απλήρωτα (12)', el, { counts: true }), [12]);
+  for (const s of ['21 Δεκ 2026', 'INV-2026-0005', 'ΤΠΥ 1', '697 123 4567', '090000045', '400001234567890', '10:30']) eq(nums(s, el), [], s);
+  eq(nums('1.5', en, { counts: true }), []);
+});
+test('counting numbers: the old Motion choice is kept', () => {
+  eq(normalizeDesign(null).numbers, true);
+  eq(normalizeDesign({ motion: false }).numbers, false);
+  eq(normalizeDesign({ motion: false, numbers: true }).numbers, true);
+});
 
 // parseAmount
 test('parseAmount: plain numbers', () => {
@@ -17,6 +39,16 @@ test('parseAmount: commas, spaces, currency signs', () => {
   eq(L.parseAmount('1,250.50'), 125050);
   eq(L.parseAmount(' $ 3 000 '), 300000);
   eq(L.parseAmount('€99.99'), 9999);
+});
+test('parseAmount: Greek decimal comma and thousands dots', () => {
+  eq(L.parseAmount('12,34'), 1234);
+  eq(L.parseAmount('12,5'), 1250);
+  eq(L.parseAmount('1.250,50'), 125050);
+  eq(L.parseAmount('1.250.000'), 125000000);
+  eq(L.parseAmount('1,250'), 125000);
+  eq(L.parseAmount('12,50 €'), 1250);
+  eq(L.parseAmount('-45,00'), -4500);
+  eq(L.parseAmount('1,2,3'), null);
 });
 test('parseAmount: invalid -> null', () => {
   eq(L.parseAmount(''), null);
@@ -150,4 +182,49 @@ test('searchAll finds across kinds, case-insensitive', () => {
   eq(kinds, ['contact:c1', 'invoice:i1', 'reminder:r1']);
   eq(L.searchAll(data, 'RENT').map(r => r.id), ['m1']);
   eq(L.searchAll(data, '  ').length, 0);
+});
+
+// ---------- Anti-hack ----------
+test('security: SHA-256 is the real one', () => {
+  eq(sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  eq(sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+});
+test('security: PIN hash is salted and never the PIN', async () => {
+  const a = await hashPin('482915', '00112233445566778899aabbccddeeff', 'sha256x');
+  const b = await hashPin('482915', 'ffeeddccbbaa99887766554433221100', 'sha256x');
+  if (a === b) throw new Error('same hash with different salt');
+  if (a.includes('482915') || a.length !== 64) throw new Error('bad hash ' + a);
+  eq(await hashPin('482915', '00112233445566778899aabbccddeeff', 'sha256x'), a, 'stable');
+  if (globalThis.crypto && crypto.subtle) {
+    const p = await hashPin('482915', '00112233445566778899aabbccddeeff', 'pbkdf2');
+    if (p.length !== 64 || p === a) throw new Error('pbkdf2 ' + p);
+  }
+});
+test('security: PIN rules and the growing wait after wrong tries', () => {
+  eq([validPin('1234'), validPin('12345678'), validPin('123'), validPin('12a4'), validPin('123456789')], [true, true, false, false, false]);
+  eq([lockoutMs(4), lockoutMs(5), lockoutMs(6), lockoutMs(30)], [0, 30000, 60000, 900000]);
+});
+test('security: only embedded images, never links to outside', () => {
+  eq(L.safeImage('data:image/png;base64,iVBORw0KGgo='), 'data:image/png;base64,iVBORw0KGgo=');
+  eq(L.safeImage('https://evil.example/track.png'), '');
+  eq(L.safeImage('javascript:alert(1)'), '');
+  eq(L.safeImage('data:image/svg+xml;base64,PHN2Zz4='), '', 'svg can carry scripts');
+});
+test('security: a doctored backup is cleaned before it comes in', () => {
+  const evil = JSON.parse('{"app":"secretary","version":1,"data":{' +
+    '"contacts":[{"id":"c1","name":"Ok","__proto__":{"isAdmin":true}},{"name":"no id"},"junk",[1]],' +
+    '"money":[{"id":"m1","amountCents":"9999999999999999999999abc","type":"steal","date":20261220}],' +
+    '"invoices":[{"id":"i1","items":"not a list","number":7}],' +
+    '"reminders":[],' +
+    '"settings":[{"id":"logo","value":"https://evil.example/pixel.png"},{"id":"bridgeToken","value":"stolen"},{"id":"lockPinHash","value":"x"},{"id":"azureRegion","value":"evil.example/#"},{"id":"currency","value":"EUR"}]}}');
+  const clean = L.sanitizeBackup(evil, ['bridgeToken', 'lockPinHash']);
+  eq(clean.data.contacts.length, 1);
+  eq(Object.prototype.hasOwnProperty.call(clean.data.contacts[0], '__proto__'), false);
+  eq(({}).isAdmin, undefined, 'no prototype pollution');
+  eq(clean.data.money[0].amountCents, 0);
+  eq(clean.data.money[0].type, 'out');
+  eq(clean.data.invoices[0].items, []);
+  eq(clean.data.invoices[0].number, '7');
+  eq(clean.data.settings.map(r => r.id), ['logo', 'currency']);
+  eq(clean.data.settings[0].value, '');
 });

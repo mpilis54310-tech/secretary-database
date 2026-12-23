@@ -1,7 +1,7 @@
 // "Official invoice" card on the invoice page, and the small tag shown in invoice lists.
 import * as L from '../logic.js';
 import { h, icon, confirmDialog, toast } from '../ui.js';
-import { tr } from '../i18n.js';
+import { tr, locale } from '../i18n.js';
 import { canRequestIssue, issueProblems } from '../invoicing.js';
 import { isConnected, requestIssue, syncIssues, announce, errorText } from '../bridge.js';
 
@@ -78,7 +78,7 @@ export function issueCard(ctx, inv) {
     return card;
   }
 
-  const when = (iso) => iso ? new Date(iso).toLocaleString() : '';
+  const when = (iso) => iso ? new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
   if (is.status === 'done') {
     const r = is.result || {};
     card.append(title, h('dl', { class: 'info-list' },

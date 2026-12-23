@@ -75,7 +75,9 @@ export async function loadAll() {
 
 // Settings that belong to this phone only: the key to the office computer never goes into a
 // backup file, and restoring a backup keeps this phone's connection.
-export const LOCAL_ONLY_SETTINGS = ['bridgeUrl', 'bridgeToken', 'bridgeDeviceId', 'bridgeName', 'bridgeLastBackup', 'lastCallDate'];
+export const LOCAL_ONLY_SETTINGS = ['bridgeUrl', 'bridgeToken', 'bridgeDeviceId', 'bridgeName', 'bridgeLastBackup', 'lastCallDate', 'azureKey',
+  // The PIN lock belongs to this device: a backup can neither carry it away nor replace it.
+  'lockPinHash', 'lockSalt', 'lockAlgo', 'lockFails', 'lockUntil'];
 
 export async function exportAll() {
   const data = await loadAll();

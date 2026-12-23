@@ -1,4 +1,5 @@
-import { buildBriefing, spokenMoney, speakable, dueCalls, dailyCallDue } from '../js/briefing.js';
+﻿import { buildBriefing, spokenMoney, speakable, speechText, dueCalls, dailyCallDue, urgentItems, urgentText, inCallHours } from '../js/briefing.js';
+import { splitForSpeech, voiceScore } from '../js/speech.js';
 
 export const tests = [];
 const test = (name, fn) => tests.push({ name: 'briefing: ' + name, fn });
@@ -94,4 +95,69 @@ test('daily call window', () => {
   eq(dailyCallDue('09:00', '2026-12-13', '2026-12-14', '12:00'), true);
   eq(dailyCallDue('09:00', '', '2026-12-14', '12:01'), false);
   eq(dailyCallDue('', '', '2026-12-14', '09:00'), false);
+});
+
+// ---------- Urgent calls ----------
+test('urgent: overdue reminders, overdue invoices and needs-check, most pressing first', () => {
+  const data = { ...DATA, reminders: [...DATA.reminders, { id: 'r5', title: 'Επείγον σήμερα', due: '2026-12-14', urgent: true, done: false },
+    { id: 'r6', title: 'Επείγον αύριο', due: '2026-12-15', urgent: true, done: false }] };
+  const u = urgentItems(data, '2026-12-14', 'el');
+  const keys = u.map(x => x.key);
+  // r5 (urgent today) and e (needs check) come first, then overdue reminder r3, then overdue invoice a
+  eq(keys.slice(0, 2).sort(), ['r:r5', 'x:e'].sort());
+  eq(keys.includes('r:r3'), true, 'overdue reminder');
+  eq(keys.includes('i:a@2026-12-01'), true, 'overdue invoice');
+  eq(keys.includes('r:r1') || keys.includes('r:r2'), false, 'ordinary reminders due today are not urgent');
+  eq(keys.includes('r:r6'), false, 'urgent tomorrow is not yet');
+  eq(keys.includes('r:r4'), false, 'done is never urgent');
+});
+test('urgent: text in both languages', () => {
+  const u = urgentItems(DATA, '2026-12-14', 'el');
+  has(urgentText(u, 'el'), 'επείγοντα');
+  has(urgentText(urgentItems(DATA, '2026-12-14', 'en'), 'en'), 'urgent things');
+  eq(urgentText([], 'el'), 'Δεν υπάρχει κάτι επείγον.');
+});
+test('urgent: only inside the call hours', () => {
+  eq(inCallHours('08:59', '09:00', '21:00'), false);
+  eq(inCallHours('09:00', '09:00', '21:00'), true);
+  eq(inCallHours('21:30', '09:00', '21:00'), false);
+  eq(inCallHours('23:00', '22:00', '06:00'), true, 'overnight window');
+});
+
+// ---------- What the voice actually reads ----------
+test('speech: invoice numbers, dates, cents and VAT read naturally (el)', () => {
+  eq(speechText('Το τιμολόγιο INV-2026-0006 λήγει στις 3 Ιαν 2027, σύνολο 1.240,50 € με ΦΠΑ 24%.', 'EUR', 'el'),
+    'Το τιμολόγιο 6 λήγει στις 3 Ιανουαρίου 2027, σύνολο 1.240 ευρώ και 50 λεπτά με φι πι α 24 τοις εκατό.');
+  eq(speechText('Άνοιγμα INV-2026-0012', 'EUR', 'el'), 'Άνοιγμα τιμολόγιο 12');
+  eq(speechText('Ραντεβού 2026-12-20 στις 10:30 και στις 15:00', 'EUR', 'el'), 'Ραντεβού 20 Δεκεμβρίου 2026 στις 10 και 30 και στις 15');
+  eq(speechText('18 Μαΐ και 2 Ιουν', 'EUR', 'el'), '18 Μαΐου και 2 Ιουνίου');
+});
+test('speech: symbols become pauses, not noise', () => {
+  eq(speechText('Chase James — overdue · James Okafor ✓ «σήμερα»…', 'EUR', 'el'), 'Chase James, overdue, James Okafor σήμερα.');
+  eq(speechText('🔒 Έτοιμο, π.χ. αύριο', 'EUR', 'el'), 'Έτοιμο, για παράδειγμα αύριο');
+});
+test('speech: phone numbers digit by digit, e-mail spelled out', () => {
+  eq(speechText('Τηλέφωνο 6912345678', 'EUR', 'el'), 'Τηλέφωνο 6 9 1, 2 3 4, 5 6 7 8');
+  eq(speechText('Call +30 210 1234567', 'EUR', 'en'), 'Call plus 3 0 2, 1 0 1, 2 3 4, 5 6 7');
+  eq(speechText('Γράψε στο info@lotus.gr', 'EUR', 'el'), 'Γράψε στο info παπάκι lotus τελεία gr');
+  const amounts = 'Ποσά 1400 300 200 και 2026';
+  eq(speechText(amounts, 'EUR', 'el'), amounts, 'numbers that are not a phone stay');
+});
+test('speech: English cents, months and invoice', () => {
+  eq(speechText('Invoice INV-2026-0006 is due on 3 Jan 2027, €1,240.50 total.', 'EUR', 'en'),
+    'Invoice 6 is due on 3 January 2027, 1,240 euros and 50 cents total.');
+});
+test('speech: long text is cut into sentences no browser drops', () => {
+  const parts = splitForSpeech('Καλησπέρα. Σήμερα έχεις 3 πράγματα; Ναι! ' + 'α, '.repeat(120) + 'τέλος.', 200);
+  eq(parts.slice(0, 3), ['Καλησπέρα.', 'Σήμερα έχεις 3 πράγματα;', 'Ναι!']);
+  if (parts.some(p => p.length > 200)) throw new Error('a part is too long');
+  eq(parts.join(' ').replace(/\s+/g, ' '), ('Καλησπέρα. Σήμερα έχεις 3 πράγματα; Ναι! ' + 'α, '.repeat(120) + 'τέλος.').replace(/\s+/g, ' '));
+});
+test('speech: the clearest voice wins, other languages never', () => {
+  const vs = [{ name: 'Microsoft Stefanos - Greek (Greece)', lang: 'el-GR' }, { name: 'Google Ελληνικά', lang: 'el-GR' },
+    { name: 'Microsoft Athina Online (Natural) - Greek (Greece)', lang: 'el-GR' }, { name: 'Microsoft David', lang: 'en-US' }];
+  const best = vs.slice().sort((a, b) => voiceScore(b, 'el-GR') - voiceScore(a, 'el-GR'))[0];
+  eq(best.name, 'Microsoft Athina Online (Natural) - Greek (Greece)');
+  eq(voiceScore(vs[3], 'el-GR'), -1);
+  if (!(voiceScore(vs[1], 'el-GR') > voiceScore(vs[0], 'el-GR'))) throw new Error('Google should beat the basic voice');
 });
